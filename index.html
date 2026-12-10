@@ -355,42 +355,110 @@ const sfxFrota=fase=>{
 const tic=k=>{const n=performance.now();if(n-ultTic<80)return;ultTic=n;tono(380+520*k,.07,{tipo:'triangle',v:.16})};
 
 /* ---------- Voz ---------- */
+
+/* ---------- Voz ---------- */
 let voz=null;
+
+// Detectar iPad/iPhone, incluso cuando Safari
+// identifica el iPad como un ordenador Mac.
+const esAppleMovil =
+  /iPad|iPhone|iPod/i.test(navigator.userAgent) ||
+  (navigator.platform==='MacIntel' && navigator.maxTouchPoints>1);
+
 function eligeVoz(){
-  let vs=[];try{vs=speechSynthesis.getVoices()||[]}catch(e){}
-  const punt=v=>{const n=v.name;let p=0;
+  let vs=[];
+  try{vs=speechSynthesis.getVoices()||[]}catch(e){}
+
+  const espanolas=vs.filter(v=>/^es([-_]|$)/i.test(v.lang));
+
+  // APPLE: buscar específicamente Mónica mejorada.
+  // Si Safari no la ofrece, no imponemos otra voz.
+  if(esAppleMovil){
+    return espanolas.find(v=>
+      /m[oó]nica/i.test(v.name) &&
+      /(enhanced|mejorada)/i.test(v.name)
+    )||null;
+  }
+
+  // ANDROID, WINDOWS Y OTROS:
+  // conservar exactamente el selector original.
+  const punt=v=>{
+    const n=v.name;let p=0;
     if(/premium|enhanced|mejorada|natural/i.test(n))p+=50;
     if(/siri/i.test(n))p+=30;
     if(/m[oó]nica|paulina|marisol|helena|elvira|sabina|google espa|lupe|dalia|luc[ií]a|laura|flo\b|sandy|shelley|grandma/i.test(n))p+=20;
     if(/jorge|diego|juan|carlos|pablo|[aá]lvaro|enrique|ra[uú]l|jaime|eddy|reed|rocko|grandpa/i.test(n))p-=40;
     if(/^es[-_]ES/i.test(v.lang))p+=5;
-    return p};
-  return vs.filter(v=>/^es([-_]|$)/i.test(v.lang)).sort((a,b)=>punt(b)-punt(a))[0]||null;
+    return p;
+  };
+
+  return espanolas.sort((a,b)=>punt(b)-punt(a))[0]||null;
 }
-try{speechSynthesis.onvoiceschanged=()=>{voz=null}}catch(e){}
-/* animo: 'celebra' = más aguda y rápida. Cada frase suena con su propia entonación. */
+
+try{
+  speechSynthesis.onvoiceschanged=()=>{
+    voz=eligeVoz();
+  };
+}catch(e){}
+
+/* animo: 'celebra' = más aguda y rápida. */
 let turnoVoz=0;
+
 function di(t,guardar=true,animo){
   if(guardar)frase=t;
   try{
     if(!voz)voz=eligeVoz();
-    speechSynthesis.cancel();const mi=++turnoVoz;
+    speechSynthesis.cancel();
+    const mi=++turnoVoz;
+
     setTimeout(()=>{
       if(mi!==turnoVoz)return;
       try{speechSynthesis.resume()}catch(e){}
+
       (t.match(/[^.!?]+[.!?]*/g)||[t]).forEach(p=>{
-        const s=p.trim();if(!s)return;
-        const u=new SpeechSynthesisUtterance(s.replace(/[¡¿]/g,''));
-        u.lang=voz?voz.lang:'es-ES';if(voz)u.voice=voz;
-        const alegre=animo==='celebra',ex=/!/.test(s),pre=/\?/.test(s);
-        u.pitch=Math.min(2,(alegre?1.65:ex?1.5:pre?1.4:1.3)+(Math.random()-.5)*.12);
-        u.rate=.9;u.volume=1;   /* velocidad fija: en iPad subirla provoca x2/x4 */
+        const s=p.trim();
+        if(!s)return;
+
+        const u=new SpeechSynthesisUtterance(
+          s.replace(/[¡¿]/g,'')
+        );
+
+        u.lang=voz?voz.lang:'es-ES';
+
+        // Solo imponemos una voz si realmente está disponible.
+        if(voz)u.voice=voz;
+
+        const alegre=animo==='celebra';
+        const ex=/!/.test(s);
+        const pre=/\?/.test(s);
+
+        if(esAppleMovil){
+          // Tono más natural en Safari.
+          u.pitch=Math.min(1.35,
+            (alegre?1.18:ex?1.12:pre?1.08:1.02)
+            +(Math.random()-.5)*.04
+          );
+        }else{
+          // Android y Windows mantienen el tono original.
+          u.pitch=Math.min(2,
+            (alegre?1.65:ex?1.5:pre?1.4:1.3)
+            +(Math.random()-.5)*.12
+          );
+        }
+
+        u.rate=.9;
+        u.volume=1;
         speechSynthesis.speak(u);
       });
     },90);
   }catch(e){}
 }
-const calla=()=>{turnoVoz++;try{speechSynthesis.cancel()}catch(e){}};
+
+const calla=()=>{
+  turnoVoz++;
+  try{speechSynthesis.cancel()}catch(e){}
+};
+
 
 /* ---------- Movimiento ---------- */
 function squish(n,f=1){
